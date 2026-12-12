@@ -1,0 +1,285 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>한중일 공용한자 808자 검색 도구</title>
+
+    <style>
+        body {
+            background-color: #f5f2eb;
+            font-family: Arial, sans-serif;
+            color: #333;
+            text-align: center;
+            margin: 0;
+            padding: 50px 15px;
+        }
+
+        .container {
+            max-width: 1000px;
+            margin: auto;
+            padding: 40px 20px;
+            background-color: white;
+            border: 1px solid #c5b393;
+            border-radius: 12px;
+        }
+
+        h1 {
+            color: #594832;
+            font-size: 30px;
+        }
+
+        input {
+            width: 180px;
+            padding: 12px;
+            font-size: 24px;
+            text-align: center;
+            border: 1px solid #b5a58b;
+            border-radius: 5px;
+        }
+
+        button {
+            padding: 14px 25px;
+            background-color: #75634b;
+            color: white;
+            border: none;
+            border-radius: 5px;
+            font-size: 18px;
+            cursor: pointer;
+        }
+
+        button:disabled {
+            opacity: 0.5;
+            cursor: default;
+        }
+
+        .table-area {
+            overflow-x: auto;
+        }
+
+        table {
+            width: 100%;
+            margin-top: 30px;
+            border-collapse: collapse;
+        }
+
+        th, td {
+            border: 1px solid #d5ccbe;
+            padding: 18px;
+        }
+
+        th {
+            background-color: #eae2d5;
+        }
+
+        td {
+            font-size: 20px;
+        }
+
+        .hanja {
+            font-size: 40px;
+        }
+
+        footer {
+            margin-top: 45px;
+            color: #888;
+            font-size: 14px;
+        }
+    </style>
+</head>
+
+<body>
+
+<div class="container">
+
+    <h1>한중일 공용한자 808자 검색 도구</h1>
+
+    <p>한국·중국·일본 한자의 자형과 한국 한자의 훈음을 비교할 수 있습니다.</p>
+
+    <p>검색 예시: 價, 价, 価, 學, 学</p>
+
+    <form id="searchForm">
+        <input id="searchInput" type="text"
+               placeholder="한자 입력" required>
+
+        <button id="searchButton" type="submit" disabled>
+            검색
+        </button>
+    </form>
+
+    <p id="message">데이터를 불러오는 중입니다.</p>
+
+    <div class="table-area">
+        <table id="resultTable" hidden>
+            <thead>
+                <tr>
+                    <th>번호</th>
+                    <th>한국</th>
+                    <th>훈음</th>
+                    <th>중국</th>
+                    <th>일본</th>
+                    <th>분류</th>
+                </tr>
+            </thead>
+            <tbody id="resultBody"></tbody>
+        </table>
+    </div>
+
+    <footer>
+        디지털인문학응용 프로젝트<br>
+        한중일 공용한자 808자의 자형 비교 및 검색 도구
+    </footer>
+
+</div>
+
+<script>
+
+    let hanjaData = [];
+
+    // CSV 데이터 읽기
+    function parseCSV(text) {
+        text = text.replace(/^\uFEFF/, '');
+
+        const rows = [];
+        let row = [];
+        let field = '';
+        let quoted = false;
+
+        for (let i = 0; i < text.length; i++) {
+            const c = text[i];
+
+            if (c === '"') {
+                if (quoted && text[i + 1] === '"') {
+                    field += '"';
+                    i++;
+                } else {
+                    quoted = !quoted;
+                }
+            } else if (c === ',' && !quoted) {
+                row.push(field);
+                field = '';
+            } else if ((c === '\n' || c === '\r') && !quoted) {
+                row.push(field);
+                if (row.some(value => value.trim() !== '')) {
+                    rows.push(row);
+                }
+                row = [];
+                field = '';
+
+                if (c === '\r' && text[i + 1] === '\n') {
+                    i++;
+                }
+            } else {
+                field += c;
+            }
+        }
+
+        row.push(field);
+        if (row.some(value => value.trim() !== '')) {
+            rows.push(row);
+        }
+
+        const headers = rows.shift().map(value => value.trim());
+
+        return rows.map(values =>
+            Object.fromEntries(
+                headers.map((key, i) => [key, values[i] || ''])
+            )
+        );
+    }
+
+    // GitHub에 저장된 CSV 파일 불러오기
+    fetch('./hanja808.csv')
+        .then(response => {
+            if (!response.ok) {
+                throw new Error('CSV load failed');
+            }
+            return response.text();
+        })
+        .then(text => {
+            hanjaData = parseCSV(text);
+
+            document.getElementById('message').textContent =
+                '전체 ' + hanjaData.length + '자의 데이터가 준비되었습니다.';
+
+            document.getElementById('searchButton').disabled = false;
+        })
+        .catch(() => {
+            document.getElementById('message').textContent =
+                '데이터를 불러오지 못했습니다.';
+        });
+
+    // 한자 검색 기능
+    function searchHanja() {
+
+        const word = document.getElementById('searchInput')
+                             .value.trim();
+
+        const result = hanjaData.filter(row =>
+            row['한국'] === word ||
+            row['중국'] === word ||
+            row['일본'] === word
+        );
+
+        const tbody = document.getElementById('resultBody');
+        const table = document.getElementById('resultTable');
+
+        tbody.replaceChildren();
+
+        if (result.length === 0) {
+            table.hidden = true;
+
+            document.getElementById('message').textContent =
+                '검색 결과가 없습니다.';
+
+            return;
+        }
+
+        document.getElementById('message').textContent =
+            '검색 결과: ' + result.length + '건';
+
+        result.forEach(row => {
+
+            const tr = document.createElement('tr');
+
+            const values = [
+                row['번호'],
+                row['한국'],
+                row['훈음'],
+                row['중국'],
+                row['일본'],
+                row['분류'] || row['자동분류']
+            ];
+
+            values.forEach((value, i) => {
+
+                const td = document.createElement('td');
+                td.textContent = value || '';
+
+                if ([1, 3, 4].includes(i)) {
+                    td.className = 'hanja';
+                }
+
+                if (i === 1) td.lang = 'ko';
+                if (i === 3) td.lang = 'zh-CN';
+                if (i === 4) td.lang = 'ja';
+
+                tr.appendChild(td);
+            });
+
+            tbody.appendChild(tr);
+        });
+
+        table.hidden = false;
+    }
+
+    document.getElementById('searchForm')
+        .addEventListener('submit', function(event) {
+            event.preventDefault();
+            searchHanja();
+        });
+
+</script>
+
+</body>
+</html>
